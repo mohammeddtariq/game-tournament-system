@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexTourney - Premium Game Tournament Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation -->
+        <header class="top-nav">
+            <div class="nav-container">
+                <div class="logo-container">
+                    <div class="logo-icon">NT</div>
+                    <h1>NexTourney</h1>
+                </div>
+                
+                <nav class="nav-menu">
+                    <button class="nav-btn active" data-target="dashboard">Dashboard</button>
+                    <button class="nav-btn" data-target="players">Players</button>
+                    <button class="nav-btn" data-target="teams">Teams</button>
+                    <button class="nav-btn" data-target="matches">Matches</button>
+                    <button class="nav-btn" data-target="bracket">Bracket</button>
+                    <button class="nav-btn" data-target="prizes">Prizes</button>
+                </nav>
+
+                <div class="nav-actions">
+                    <div class="tournament-status" id="sidebar-status">
+                        <div class="status-indicator"></div>
+                        <span>Not Started</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <div class="content-container">
+                <!-- Topbar Actions -->
+                <div class="page-header">
+                    <h2 id="page-title">Dashboard</h2>
+                    <div class="top-actions">
+                        <button id="btn-start-tournament" class="btn primary-btn disabled" disabled>Start Tournament</button>
+                        <button id="btn-end-tournament" class="btn danger-btn" style="display:none;" onclick="endTournament()">End Tournament</button>
+                        <button class="btn secondary-btn" onclick="resetTournament()">🔄 Reset</button>
+                    </div>
+                </div>
+
+                <!-- Views -->
+                <div class="views-container">
+                    <!-- Dashboard View -->
+                    <section id="view-dashboard" class="view active">
+                        <div class="welcome-banner">
+                            <div class="banner-content">
+                                <h2>Welcome to NexTourney</h2>
+                                <p>Manage your game tournament like a pro. Start by adding players and forming teams.</p>
+                            </div>
+                        </div>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-icon">👤</div>
+                                <div class="stat-info">
+                                    <h3>Total Players</h3>
+                                    <p class="stat-value" id="stat-players">0</p>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-icon">🛡️</div>
+                                <div class="stat-info">
+                                    <h3>Active Teams</h3>
+                                    <p class="stat-value" id="stat-teams">0</p>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-icon">⚔️</div>
+                                <div class="stat-info">
+                                    <h3>Matches</h3>
+                                    <p class="stat-value" id="stat-matches">0</p>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-icon">💰</div>
+                                <div class="stat-info">
+                                    <h3>Prize Pool</h3>
+                                    <p class="stat-value" id="stat-prize">$0</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Players View -->
+                    <section id="view-players" class="view">
+                        <div class="split-layout">
+                            <div class="panel form-panel">
+                                <h3>Register New Player</h3>
+                                <form id="form-register-player">
+                                    <div class="form-group">
+                                        <label for="pid">Player ID</label>
+                                        <input type="text" id="pid" placeholder="e.g., P001" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="pname">Player Name</label>
+                                        <input type="text" id="pname" placeholder="Enter full name" required>
+                                    </div>
+                                    <button type="submit" class="btn primary-btn w-100">Register Player</button>
+                                </form>
+                            </div>
+                            <div class="panel list-panel">
+                                <div class="panel-header">
+                                    <h3>Registered Players</h3>
+                                </div>
+                                <div class="list-container" id="players-list">
+                                    <!-- Players will be injected here -->
+                                    <p class="empty-state">No players registered yet.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Teams View -->
+                    <section id="view-teams" class="view">
+                        <div class="split-layout">
+                            <div class="panel form-panel">
+                                <h3>Create New Team</h3>
+                                <form id="form-create-team">
+                                    <div class="form-group">
+                                        <label for="tid">Team ID</label>
+                                        <input type="text" id="tid" placeholder="e.g., T001" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tname">Team Name</label>
+                                        <input type="text" id="tname" placeholder="Enter team name" required>
+                                    </div>
+                                    <button type="submit" class="btn primary-btn w-100">Create Team</button>
+                                </form>
+                                
+                                <hr class="divider">
+                                
+                                <h3>Manage Team Members</h3>
+                                <form id="form-add-member">
+                                    <div class="form-group">
+                                        <label for="member-tid">Select Team</label>
+                                        <select id="member-tid" required></select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="member-pid">Select Player</label>
+                                        <select id="member-pid" required></select>
+                                    </div>
+                                    <button type="submit" class="btn secondary-btn w-100">Add Player to Team</button>
+                                </form>
+                            </div>
+                            <div class="panel list-panel">
+                                <div class="panel-header">
+                                    <h3>Tournament Teams</h3>
+                                </div>
+                                <div class="list-container" id="teams-list">
+                                    <!-- Teams will be injected here -->
+                                    <p class="empty-state">No teams created yet.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Matches View -->
+                    <section id="view-matches" class="view">
+                        <div class="split-layout">
+                            <div class="panel form-panel">
+                                <h3>Schedule Match</h3>
+                                <form id="form-schedule-match">
+                                    <div class="form-group">
+                                        <label for="mid">Match ID</label>
+                                        <input type="text" id="mid" placeholder="e.g., M001" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="match-tid1">Team 1</label>
+                                        <select id="match-tid1" required></select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="match-tid2">Team 2</label>
+                                        <select id="match-tid2" required></select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="match-time">Scheduled Time</label>
+                                        <input type="datetime-local" id="match-time" required>
+                                    </div>
+                                    <button type="submit" class="btn primary-btn w-100">Schedule Match</button>
+                                </form>
+                            </div>
+                            <div class="panel list-panel">
+                                <div class="panel-header">
+                                    <h3>Match Schedule</h3>
+                                </div>
+                                <div class="list-container" id="matches-list">
+                                    <!-- Matches will be injected here -->
+                                    <p class="empty-state">No matches scheduled.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Bracket View -->
+                    <section id="view-bracket" class="view">
+                        <div class="panel bracket-panel">
+                            <div class="bracket-header">
+                                <h3>Tournament Bracket</h3>
+                                <div class="bracket-actions">
+                                    <button id="btn-generate-bracket" class="btn primary-btn">Generate Bracket</button>
+                                    <button id="btn-auto-matches" class="btn secondary-btn" disabled>Auto-Generate Matches</button>
+                                    <button id="btn-simulate" class="btn secondary-btn" disabled>⚡ Simulate Tournament</button>
+                                </div>
+                            </div>
+                            <div class="bracket-container" id="bracket-container">
+                                <div class="empty-state">Bracket not generated yet. Ensure tournament has started and teams are ready.</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Prizes View -->
+                    <section id="view-prizes" class="view">
+                        <div class="split-layout">
+                            <div class="panel form-panel">
+                                <h3>Add Prize</h3>
+                                <form id="form-add-prize">
+                                    <div class="form-group">
+                                        <label for="prid">Prize ID</label>
+                                        <input type="text" id="prid" placeholder="e.g., PR001" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="pr-type">Prize Type</label>
+                                        <select id="pr-type" required>
+                                            <option value="TROPHY">Trophy</option>
+                                            <option value="CASH">Cash</option>
+                                            <option value="MEDAL">Medal</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="pr-value">Value ($)</label>
+                                        <input type="number" id="pr-value" min="0" step="0.01" required>
+                                    </div>
+                                    <button type="submit" class="btn primary-btn w-100">Add Prize</button>
+                                </form>
+                            </div>
+                            <div class="panel list-panel">
+                                <div class="panel-header">
+                                    <h3>Prize Pool</h3>
+                                </div>
+                                <div class="list-container" id="prizes-list">
+                                    <!-- Prizes will be injected here -->
+                                    <p class="empty-state">No prizes added.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals for Match Control -->
+    <div id="modal-match-control" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h3 id="modal-match-title">Match Control</h3>
+            <div class="modal-body" id="modal-match-body">
+                <!-- Action buttons injected via JS based on match status -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>

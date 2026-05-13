@@ -1,0 +1,370 @@
+-- ============================================================
+--   Game Tournament Management System
+-- ============================================================
+
+module GameTournament
+
+exports all
+
+definitions
+
+-- ============================================================
+--  TYPES
+-- ============================================================
+
+types
+
+  PlayerID  = token;
+  TeamID    = token;
+  MatchID   = token;
+  BracketID = token;
+  PrizeID   = token;
+
+  TeamStatus  = <ACTIVE> | <DISQUALIFIED> | <ELIMINATED>;
+  MatchStatus = <SCHEDULED> | <ONGOING> | <COMPLETED> | <CANCELLED>;
+  PrizeType   = <TROPHY> | <CASH> | <MEDAL>;
+
+  Player :: playerID : PlayerID
+            name     : seq of char
+            wins     : nat
+            losses   : nat;
+
+  Team :: teamID   : TeamID
+          teamName : seq of char
+          members  : set of PlayerID
+          status   : TeamStatus
+          wins     : nat;
+
+  Match :: matchID       : MatchID
+           team1         : TeamID
+           team2         : TeamID
+           winner        : [TeamID]
+           status        : MatchStatus
+           scheduledTime : seq of char
+  inv m == m.team1 <> m.team2;
+
+  Round = map nat to MatchID;
+
+  Bracket :: bracketID    : BracketID
+             currentRound : nat
+             rounds       : map nat to Round
+             teams        : set of TeamID
+  inv b == card b.teams >= 2;
+
+  Prize :: prizeID : PrizeID
+           ptype   : PrizeType
+           value   : real
+           winner  : [TeamID]
+  inv p == p.value >= 0;
+
+
+-- ============================================================
+--  STATE
+-- ============================================================
+
+state Tournament of
+  players  : map PlayerID to Player
+  teams    : map TeamID to Team
+  matches  : map MatchID to Match
+  bracket  : [Bracket]
+  prizes   : map PrizeID to Prize
+  started  : bool
+inv mk_Tournament(-, tm, -, br, -, strt) ==
+  (forall x1, x2 in set rng tm &
+    x1.teamID <> x2.teamID =>
+      x1.members inter x2.members = {})
+  and
+  (strt => br <> nil)
+init s == s = mk_Tournament({|->}, {|->}, {|->}, nil, {|->}, false)
+end
+
+
+-- ============================================================
+--  MODULE 1 - PLAYER
+-- ============================================================
+
+operations
+
+  RegisterPlayer(pid: PlayerID, pname: seq of char) ==
+    players := players munion {pid |-> mk_Player(pid, pname, 0, 0)}
+  ext wr players: map PlayerID to Player
+  pre pid not in set dom players
+      and len pname > 0
+  post players = players~ munion
+       {pid |-> mk_Player(pid, pname, 0, 0)};
+
+  RemovePlayer(pid: PlayerID) ==
+    players := {pid} <-: players
+  ext wr players: map PlayerID to Player
+      rd teams:   map TeamID to Team
+  pre pid in set dom players
+      and not exists t in set rng teams & pid in set t.members
+  post players = {pid} <-: players~;
+
+  GetPlayerStats(pid: PlayerID) r: Player ==
+    return players(pid)
+  ext rd players: map PlayerID to Player
+  pre pid in set dom players
+  post r = players(pid);
+
+
+-- ============================================================
+--  MODULE 2 - TEAM
+-- ============================================================
+
+  CreateTeam(tid: TeamID, tname: seq of char) ==
+    teams := teams munion {tid |-> mk_Team(tid, tname, {}, <ACTIVE>, 0)}
+  ext wr teams:   map TeamID to Team
+      rd started: bool
+  pre tid not in set dom teams
+      and len tname > 0
+      and not started
+  post teams = teams~ munion
+       {tid |-> mk_Team(tid, tname, {}, <ACTIVE>, 0)};
+
+  AddPlayerToTeam(tid: TeamID, pid: PlayerID) ==
+    let old : Team = teams(tid) in
+      teams := ({tid} <-: teams) munion
+        {tid |-> mk_Team(tid, old.teamName,
+                         old.members union {pid},
+                         old.status, old.wins)}
+  ext wr teams:   map TeamID to Team
+      rd players: map PlayerID to Player
+      rd started: bool
+  pre tid in set dom teams
+      and pid in set dom players
+      and teams(tid).status = <ACTIVE>
+      and not started
+      and not exists t in set rng teams & pid in set t.members
+  post let old = teams~(tid) in
+       teams = ({tid} <-: teams~) munion
+       {tid |-> mk_Team(tid, old.teamName,
+                        old.members union {pid},
+                        old.status, old.wins)};
+
+  RemovePlayerFromTeam(tid: TeamID, pid: PlayerID) ==
+    let old : Team = teams(tid) in
+      teams := ({tid} <-: teams) munion
+        {tid |-> mk_Team(tid, old.teamName,
+                         old.members \ {pid},
+                         old.status, old.wins)}
+  ext wr teams:   map TeamID to Team
+      rd started: bool
+  pre tid in set dom teams
+      and pid in set teams(tid).members
+      and not started
+      and card teams(tid).members > 2
+  post let old = teams~(tid) in
+       teams = ({tid} <-: teams~) munion
+       {tid |-> mk_Team(tid, old.teamName,
+                        old.members \ {pid},
+                        old.status, old.wins)};
+
+  DisqualifyTeam(tid: TeamID) ==
+    let old : Team = teams(tid) in
+      teams := ({tid} <-: teams) munion
+        {tid |-> mk_Team(tid, old.teamName,
+                         old.members,
+                         <DISQUALIFIED>, old.wins)}
+  ext wr teams: map TeamID to Team
+  pre tid in set dom teams
+      and teams(tid).status = <ACTIVE>
+  post let old = teams~(tid) in
+       teams = ({tid} <-: teams~) munion
+       {tid |-> mk_Team(tid, old.teamName,
+                        old.members,
+                        <DISQUALIFIED>, old.wins)};
+
+
+-- ============================================================
+--  MODULE 3 - MATCH
+-- ============================================================
+
+  ScheduleMatch(mid: MatchID, tid1: TeamID,
+                tid2: TeamID, stime: seq of char) ==
+    matches := matches munion
+      {mid |-> mk_Match(mid, tid1, tid2, nil, <SCHEDULED>, stime)}
+  ext wr matches: map MatchID to Match
+      rd teams:   map TeamID to Team
+      rd started: bool
+  pre mid not in set dom matches
+      and tid1 in set dom teams
+      and tid2 in set dom teams
+      and tid1 <> tid2
+      and teams(tid1).status = <ACTIVE>
+      and teams(tid2).status = <ACTIVE>
+      and card teams(tid1).members >= 2
+      and card teams(tid2).members >= 2
+      and started
+      and len stime > 0
+  post matches = matches~ munion
+       {mid |-> mk_Match(mid, tid1, tid2,
+                         nil, <SCHEDULED>, stime)};
+
+  StartMatch(mid: MatchID) ==
+    let old : Match = matches(mid) in
+      matches := ({mid} <-: matches) munion
+        {mid |-> mk_Match(mid, old.team1, old.team2,
+                          nil, <ONGOING>, old.scheduledTime)}
+  ext wr matches: map MatchID to Match
+  pre mid in set dom matches
+      and matches(mid).status = <SCHEDULED>
+  post let old = matches~(mid) in
+       matches = ({mid} <-: matches~) munion
+       {mid |-> mk_Match(mid, old.team1, old.team2,
+                         nil, <ONGOING>, old.scheduledTime)};
+
+  RecordResult(mid: MatchID, winnerID: TeamID) ==
+    let old     : Match  = matches(mid) in
+    let loserID : TeamID = if winnerID = old.team1
+                           then old.team2 else old.team1 in
+    let wt      : Team   = teams(winnerID) in
+    let lt      : Team   = teams(loserID) in
+    ( matches := ({mid} <-: matches) munion
+        {mid |-> mk_Match(mid, old.team1, old.team2,
+                          winnerID, <COMPLETED>,
+                          old.scheduledTime)};
+      teams := ({winnerID, loserID} <-: teams) munion
+        {winnerID |-> mk_Team(winnerID, wt.teamName,
+                              wt.members, wt.status,
+                              wt.wins + 1)}
+        munion
+        {loserID |-> mk_Team(loserID, lt.teamName,
+                             lt.members, <ELIMINATED>,
+                             lt.wins)} )
+  ext wr matches: map MatchID to Match
+      wr teams:   map TeamID to Team
+  pre mid in set dom matches
+      and matches(mid).status = <ONGOING>
+      and (winnerID = matches(mid).team1
+           or winnerID = matches(mid).team2)
+  post let old     = matches~(mid) in
+       let loserID = if winnerID = old.team1
+                     then old.team2 else old.team1 in
+       let wt = teams~(winnerID) in
+       let lt = teams~(loserID) in
+       matches = ({mid} <-: matches~) munion
+         {mid |-> mk_Match(mid, old.team1, old.team2,
+                           winnerID, <COMPLETED>,
+                           old.scheduledTime)}
+       and
+       teams = ({winnerID, loserID} <-: teams~) munion
+         {winnerID |-> mk_Team(winnerID, wt.teamName,
+                               wt.members, wt.status,
+                               wt.wins + 1)}
+       munion
+         {loserID |-> mk_Team(loserID, lt.teamName,
+                              lt.members, <ELIMINATED>,
+                              lt.wins)};
+
+  CancelMatch(mid: MatchID) ==
+    let old : Match = matches(mid) in
+      matches := ({mid} <-: matches) munion
+        {mid |-> mk_Match(mid, old.team1, old.team2,
+                          nil, <CANCELLED>, old.scheduledTime)}
+  ext wr matches: map MatchID to Match
+  pre mid in set dom matches
+      and matches(mid).status = <SCHEDULED>
+  post let old = matches~(mid) in
+       matches = ({mid} <-: matches~) munion
+       {mid |-> mk_Match(mid, old.team1, old.team2,
+                         nil, <CANCELLED>,
+                         old.scheduledTime)};
+
+  GetMatchHistory() r: map MatchID to Match ==
+    return {mid |-> matches(mid) | mid in set dom matches
+            & matches(mid).status = <COMPLETED>}
+  ext rd matches: map MatchID to Match
+  pre true
+  post r = {mid |-> matches(mid) | mid in set dom matches
+            & matches(mid).status = <COMPLETED>};
+
+
+-- ============================================================
+--  MODULE 4 - BRACKET
+-- ============================================================
+
+  GenerateBracket(bid: BracketID) ==
+    let activeteams : set of TeamID =
+        {tid | tid in set dom teams & teams(tid).status = <ACTIVE>} in
+    ( bracket := mk_Bracket(bid, 1, {1 |-> {|->}}, activeteams);
+      started  := true )
+  ext wr bracket: [Bracket]
+      wr started:  bool
+      rd teams:    map TeamID to Team
+  pre bracket = nil
+      and not started
+      and card {tid | tid in set dom teams
+                & teams(tid).status = <ACTIVE>} >= 2
+      and forall tid in set dom teams &
+            teams(tid).status = <ACTIVE> =>
+              card teams(tid).members >= 2
+  post let activeteams = {tid | tid in set dom teams
+                          & teams(tid).status = <ACTIVE>} in
+       bracket = mk_Bracket(bid, 1, {1 |-> {|->}}, activeteams)
+       and started = true;
+
+  AdvanceWinner(mid: MatchID) ==
+    let b  : Bracket = bracket in
+    let nr : nat     = b.currentRound + 1 in
+      bracket := mk_Bracket(b.bracketID, nr,
+                  b.rounds munion {nr |-> {|->}}, b.teams)
+  ext wr bracket: [Bracket]
+      rd matches:  map MatchID to Match
+  pre bracket <> nil
+      and mid in set dom matches
+      and matches(mid).status = <COMPLETED>
+      and matches(mid).winner <> nil
+  post let b  = bracket~ in
+       let nr = b.currentRound + 1 in
+       bracket = mk_Bracket(b.bracketID, nr,
+                 b.rounds munion {nr |-> {|->}}, b.teams);
+
+  GetCurrentRound() r: nat ==
+    return bracket.currentRound
+  ext rd bracket: [Bracket]
+  pre bracket <> nil
+  post r = bracket.currentRound;
+
+
+-- ============================================================
+--  MODULE 5 - PRIZE
+-- ============================================================
+
+  AddPrize(pid: PrizeID, pt: PrizeType, val: real) ==
+    prizes := prizes munion {pid |-> mk_Prize(pid, pt, val, nil)}
+  ext wr prizes: map PrizeID to Prize
+  pre pid not in set dom prizes
+      and val >= 0
+  post prizes = prizes~ munion
+       {pid |-> mk_Prize(pid, pt, val, nil)};
+
+  AssignPrizeToWinner(pid: PrizeID, winnerID: TeamID) ==
+    let old : Prize = prizes(pid) in
+      prizes := ({pid} <-: prizes) munion
+        {pid |-> mk_Prize(pid, old.ptype, old.value, winnerID)}
+  ext wr prizes:  map PrizeID to Prize
+      rd teams:   map TeamID to Team
+      rd bracket: [Bracket]
+  pre pid in set dom prizes
+      and prizes(pid).winner = nil
+      and winnerID in set dom teams
+      and bracket <> nil
+      and card {tid | tid in set dom teams
+                & teams(tid).status = <ACTIVE>} = 1
+  post let old = prizes~(pid) in
+       prizes = ({pid} <-: prizes~) munion
+       {pid |-> mk_Prize(pid, old.ptype, old.value, winnerID)};
+
+  GetPrizeList() r: map PrizeID to Prize ==
+    return prizes
+  ext rd prizes: map PrizeID to Prize
+  pre true
+  post r = prizes;
+
+
+-- ============================================================
+--  END OF SPECIFICATION
+-- ============================================================
+
+end GameTournament
